@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Pneumonia Detector - Chest X-Ray Analysis</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="header-content">
+        <i class="fas fa-lungs"></i>
+        <div>
+          <h1>AI Pneumonia Detector</h1>
+          <p>Advanced Chest X-Ray Analysis Powered by Deep Learning</p>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="upload-section">
+        <div class="upload-area" id="upload-area">
+          <div class="upload-content">
+            <i class="fas fa-cloud-upload-alt upload-icon"></i>
+            <h3>Upload Chest X-Ray Image</h3>
+            <p>Drag & drop your X-ray image here or click to browse</p>
+            <p class="file-types">Supported formats: JPEG, PNG, GIF, BMP • Max size: 10MB</p>
+            <div class="upload-buttons">
+              <input type="file" id="image-file" accept="image/*" hidden />
+              <button type="button" class="browse-btn" onclick="document.getElementById('image-file').click()">
+                <i class="fas fa-folder-open"></i> Browse Files
+              </button>
+              <button type="button" class="demo-btn" onclick="loadDemoImage()">
+                <i class="fas fa-magic"></i> Try Demo
+              </button>
+            </div>
+          </div>
+          <div class="upload-overlay" id="upload-overlay" style="display: none;">
+            <div class="overlay-content">
+              <i class="fas fa-check-circle"></i>
+              <p>Image uploaded successfully!</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="image-preview" id="image-preview" style="display: none;">
+          <div class="preview-header">
+            <h4>Image Preview</h4>
+            <button type="button" class="remove-btn" onclick="clearImage()">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+          <img id="preview-img" src="" alt="X-ray preview" />
+        </div>
+      </div>
+
+      <div class="action-section">
+        <button type="button" id="predict-btn" class="predict-btn" disabled>
+          <i class="fas fa-brain"></i>
+          Analyze Image
+        </button>
+      </div>
+
+      <div class="status-section">
+        <div id="status" class="status-message">
+          <i class="fas fa-info-circle"></i>
+          Please upload a chest X-ray image to begin analysis
+        </div>
+      </div>
+
+      <div class="results-section" id="results-section" style="display: none;">
+        <div class="results-header">
+          <h3><i class="fas fa-chart-bar"></i> Analysis Results</h3>
+        </div>
+
+        <div class="prediction-card">
+          <div class="prediction-header">
+            <div class="prediction-icon" id="prediction-icon">
+              <i class="fas fa-spinner fa-spin"></i>
+            </div>
+            <div class="prediction-text">
+              <h4 id="prediction-title">Analyzing...</h4>
+              <p id="prediction-subtitle">Processing your X-ray image</p>
+            </div>
+          </div>
+
+          <div class="confidence-meter">
+            <div class="confidence-label">
+              <span>Confidence Level</span>
+              <span id="confidence-value">0%</span>
+            </div>
+            <div class="confidence-bar">
+              <div class="confidence-fill" id="confidence-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="probability-scores">
+            <h5>Detailed Probabilities</h5>
+            <div class="score-bars">
+              <div class="score-item">
+                <div class="score-label">
+                  <i class="fas fa-check-circle"></i>
+                  Normal
+                </div>
+                <div class="score-bar">
+                  <div class="score-fill normal-fill" id="normal-fill" style="width: 0%"></div>
+                  <span class="score-value" id="normal-score">0%</span>
+                </div>
+              </div>
+              <div class="score-item">
+                <div class="score-label">
+                  <i class="fas fa-exclamation-triangle"></i>
+                  Pneumonia
+                </div>
+                <div class="score-bar">
+                  <div class="score-fill pneumonia-fill" id="pneumonia-fill" style="width: 0%"></div>
+                  <span class="score-value" id="pneumonia-score">0%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="disclaimer">
+          <i class="fas fa-exclamation-circle"></i>
+          <p><strong>Medical Disclaimer:</strong> This AI tool is for educational and research purposes only. It should not replace professional medical diagnosis. Always consult with qualified healthcare providers for medical decisions.</p>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <p>FastAPI · PyTorch · ResNet18 · Transfer learning · <a href="/api/v1">API</a></p>
+    </footer>
+  </div>
+
+  <script>
+    const uploadArea = document.getElementById('upload-area');
+    const imageFile = document.getElementById('image-file');
+    const imagePreview = document.getElementById('image-preview');
+    const previewImg = document.getElementById('preview-img');
+    const predictBtn = document.getElementById('predict-btn');
+    const status = document.getElementById('status');
+    const resultsSection = document.getElementById('results-section');
+    const predictionIcon = document.getElementById('prediction-icon');
+    const predictionTitle = document.getElementById('prediction-title');
+    const predictionSubtitle = document.getElementById('prediction-subtitle');
+    const confidenceValue = document.getElementById('confidence-value');
+    const confidenceFill = document.getElementById('confidence-fill');
+    const normalFill = document.getElementById('normal-fill');
+    const normalScore = document.getElementById('normal-score');
+    const pneumoniaFill = document.getElementById('pneumonia-fill');
+    const pneumoniaScore = document.getElementById('pneumonia-score');
+
+    let selectedFile = null;
+
+    // Drag and drop functionality
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      uploadArea.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      uploadArea.addEventListener(eventName, highlight, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      uploadArea.addEventListener(eventName, unhighlight, false);
+    });
+
+    function highlight(e) {
+      uploadArea.classList.add('dragover');
+    }
+
+    function unhighlight(e) {
+      uploadArea.classList.remove('dragover');
+    }
+
+    uploadArea.addEventListener('drop', handleDrop, false);
+
+    function handleDrop(e) {
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      handleFiles(files);
+    }
+
+    // File input change
+    imageFile.addEventListener('change', function(e) {
+      handleFiles(e.target.files);
+    });
+
+    function handleFiles(files) {
+      if (files.length > 0) {
+        selectedFile = files[0];
+        displayPreview(selectedFile);
+        predictBtn.disabled = false;
+        updateStatus('Image uploaded successfully. Click "Analyze Image" to get results.', 'success');
+      }
+    }
+
+    function displayPreview(file) {
+      if (file && file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          previewImg.src = e.target.result;
+          imagePreview.style.display = 'block';
+          uploadArea.style.display = 'none';
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    function loadDemoImage() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 224;
+      canvas.height = 224;
+      const ctx = canvas.getContext('2d');
+      const imageData = ctx.createImageData(224, 224);
+      for (let i = 0; i < imageData.data.length; i += 4) {
+        const n = i / 4;
+        const x = n % 224;
+        const y = (n / 224) | 0;
+        const v = Math.min(255, 90 + (Math.sin(x * 0.08) + Math.cos(y * 0.08)) * 40 + Math.random() * 30);
+        imageData.data[i] = v;
+        imageData.data[i + 1] = v;
+        imageData.data[i + 2] = v;
+        imageData.data[i + 3] = 255;
+      }
+      ctx.putImageData(imageData, 0, 0);
+      canvas.toBlob(function(blob) {
+        if (!blob) {
+          updateStatus('Could not create demo image.', 'warning');
+          return;
+        }
+        const file = new File([blob], 'demo-synthetic.png', { type: 'image/png' });
+        handleFiles([file]);
+        updateStatus('Synthetic demo image ready. Click "Analyze Image" to run the model.', 'success');
+      }, 'image/png');
+    }
+
+    function clearImage() {
+      selectedFile = null;
+      previewImg.src = '';
+      imagePreview.style.display = 'none';
+      uploadArea.style.display = 'block';
+      predictBtn.disabled = true;
+      resultsSection.style.display = 'none';
+      updateStatus('Please upload a chest X-ray image to begin analysis', 'info');
+    }
+
+    function updateStatus(message, type = 'info') {
+      status.className = `status-message ${type}`;
+      status.innerHTML = `<i class="fas fa-${getIconForType(type)}"></i> ${message}`;
+    }
+
+    function getIconForType(type) {
+      switch(type) {
+        case 'success': return 'check-circle';
+        case 'error': return 'exclamation-triangle';
+        case 'warning': return 'exclamation-circle';
+        default: return 'info-circle';
+      }
+    }
+
+    // Prediction functionality
+    predictBtn.addEventListener('click', async () => {
+      if (!selectedFile) {
+        updateStatus('Please select an image first', 'error');
+        return;
+      }
+
+      // Show loading state
+      predictBtn.disabled = true;
+      predictBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing...';
+      resultsSection.style.display = 'block';
+      predictionIcon.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+      predictionTitle.textContent = 'Analyzing...';
+      predictionSubtitle.textContent = 'Processing your X-ray image with AI';
+
+      updateStatus('Analyzing image with AI model...', 'info');
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const response = await fetch('/api/v1/predict', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          let msg = 'Prediction failed';
+          try {
+            const errorData = await response.json();
+            const d = errorData.detail;
+            msg = typeof d === 'string' ? d : (Array.isArray(d) ? d.map(e => e.msg).join('; ') : JSON.stringify(d));
+          } catch (e) { /* ignore */ }
+          throw new Error(msg);
+        }
+
+        const data = await response.json();
+
+        // Animate results
+        animateResults(data);
+
+      } catch (error) {
+        updateStatus('Analysis failed: ' + error.message, 'error');
+        resultsSection.style.display = 'none';
+      } finally {
+        predictBtn.disabled = false;
+        predictBtn.innerHTML = '<i class="fas fa-brain"></i> Analyze Image';
+      }
+    });
+
+    function animateResults(data) {
+      const isPneumonia = data.label === 'PNEUMONIA';
+      // API returns confidence as 0–100
+      const confidence = typeof data.confidence === 'number' ? data.confidence : parseFloat(String(data.confidence), 10);
+
+      // Update prediction display
+      predictionIcon.innerHTML = isPneumonia ?
+        '<i class="fas fa-exclamation-triangle"></i>' :
+        '<i class="fas fa-check-circle"></i>';
+
+      predictionIcon.className = `prediction-icon ${isPneumonia ? 'pneumonia' : 'normal'}`;
+      predictionTitle.textContent = data.label;
+      predictionSubtitle.textContent = isPneumonia ?
+        'Potential pneumonia detected' :
+        'No pneumonia detected';
+
+      updateStatus('Analysis complete!', 'success');
+
+      // Animate confidence meter
+      animateValue(confidenceValue, 0, confidence, 1000);
+      animateWidth(confidenceFill, 0, confidence, 1000, isPneumonia ? '#ef4444' : '#10b981');
+
+      // Animate probability bars
+      const normalProb = data.scores.NORMAL * 100;
+      const pneumoniaProb = data.scores.PNEUMONIA * 100;
+
+      animateValue(normalScore, 0, normalProb, 1000);
+      animateWidth(normalFill, 0, normalProb, 1000, '#10b981');
+
+      animateValue(pneumoniaScore, 0, pneumoniaProb, 1000);
+      animateWidth(pneumoniaFill, 0, pneumoniaProb, 1000, '#ef4444');
+    }
+
+    function animateValue(element, start, end, duration) {
+      const startTime = performance.now();
+      const endValue = Math.round(end * 10) / 10;
+
+      function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        const currentValue = start + (endValue - start) * progress;
+        element.textContent = Math.round(currentValue * 10) / 10 + '%';
+
+        if (progress < 1) {
+          requestAnimationFrame(update);
+        }
+      }
+
+      requestAnimationFrame(update);
+    }
+
+    function animateWidth(element, start, end, duration, color) {
+      const startTime = performance.now();
+
+      function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        const currentWidth = start + (end - start) * progress;
+        element.style.width = currentWidth + '%';
+        element.style.backgroundColor = color;
+
+        if (progress < 1) {
+          requestAnimationFrame(update);
+        }
+      }
+
+      requestAnimationFrame(update);
+    }
+  </script>
+</body>
+</html>
